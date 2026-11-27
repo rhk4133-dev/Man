@@ -4,6 +4,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
 <title>My 3D Character</title>
 
 <style>
@@ -23,8 +24,8 @@ body {
 header {
   height: 65px;
   display: flex;
-  align-items: center;
   justify-content: center;
+  align-items: center;
   font-size: 20px;
   font-weight: bold;
   letter-spacing: 2px;
@@ -32,15 +33,19 @@ header {
 }
 
 #status {
-  text-align: center;
+  height: 45px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
   color: #aaa;
-  padding: 10px;
   font-size: 13px;
+  text-align: center;
+  padding: 5px;
 }
 
 #viewer {
   width: 100%;
-  height: calc(100dvh - 245px);
+  height: calc(100dvh - 290px);
   min-height: 250px;
   touch-action: none;
 }
@@ -54,6 +59,7 @@ header {
   padding: 12px;
   background: #191a20;
   border-top: 1px solid #333;
+  overflow: hidden;
 }
 
 .heading {
@@ -62,11 +68,11 @@ header {
   margin-bottom: 10px;
 }
 
-.buttons {
+#animations {
   display: flex;
-  flex-wrap: wrap;
-  gap: 9px;
-  justify-content: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 12px;
 }
 
 button {
@@ -76,29 +82,21 @@ button {
   border-radius: 9px;
   padding: 11px 15px;
   font-size: 13px;
-  cursor: pointer;
+  white-space: nowrap;
 }
 
-button:active {
-  background: #ff8a00;
-}
-
-#animations {
-  display: flex;
-  gap: 8px;
-  overflow-x: auto;
-  padding-bottom: 10px;
-}
-
-#animations button {
-  flex-shrink: 0;
-}
-
-#animations button.active {
+button:active,
+button.active {
   background: #ff8a00;
   color: black;
 }
 
+.buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  justify-content: center;
+}
 </style>
 </head>
 
@@ -106,7 +104,7 @@ button:active {
 
 <header>MY 3D CHARACTER</header>
 
-<div id="status">Loading man.glb...</div>
+<div id="status">Loading your character...</div>
 
 <div id="viewer"></div>
 
@@ -115,10 +113,8 @@ button:active {
   <div class="heading">CHARACTER ANIMATIONS</div>
 
   <div id="animations">
-    <button disabled>No animations loaded</button>
+    <button disabled>Loading...</button>
   </div>
-
-  <br>
 
   <div class="heading">CHARACTER CONTROLS</div>
 
@@ -151,29 +147,44 @@ import { GLTFLoader } from
 import { OrbitControls } from
 "three/addons/controls/OrbitControls.js";
 
-// SCENE
+// =================================
+// CONFIGURATION
+// =================================
 
+const MODEL_URL =
+"https://rhk4133-dev.github.io/Man/man.glb";
+
+const status = document.getElementById("status");
 const viewer = document.getElementById("viewer");
+
+// =================================
+// SCENE
+// =================================
 
 const scene = new THREE.Scene();
 
 scene.background = new THREE.Color(0x101116);
 
+// =================================
 // CAMERA
+// =================================
 
 const camera = new THREE.PerspectiveCamera(
   40,
   viewer.clientWidth / viewer.clientHeight,
-  0.1,
-  1000
+  0.01,
+  10000
 );
 
 camera.position.set(0, 1.5, 4);
 
+// =================================
 // RENDERER
+// =================================
 
 const renderer = new THREE.WebGLRenderer({
-  antialias: true
+  antialias: true,
+  alpha: false
 });
 
 renderer.setSize(
@@ -188,11 +199,14 @@ renderer.setPixelRatio(
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
+
 renderer.toneMappingExposure = 1.2;
 
 viewer.appendChild(renderer.domElement);
 
-// CONTROLS
+// =================================
+// ORBIT CONTROLS
+// =================================
 
 const controls = new OrbitControls(
   camera,
@@ -200,38 +214,45 @@ const controls = new OrbitControls(
 );
 
 controls.enableDamping = true;
-controls.target.set(0, 1, 0);
-controls.minDistance = 1;
-controls.maxDistance = 10;
+controls.dampingFactor = 0.06;
+controls.enablePan = false;
+controls.minDistance = 0.1;
+controls.maxDistance = 100;
 controls.maxPolarAngle = Math.PI / 2;
 
+// =================================
 // LIGHTING
+// =================================
 
-const ambient = new THREE.HemisphereLight(
-  0xffffff,
-  0x333344,
-  2
+scene.add(
+  new THREE.HemisphereLight(
+    0xffffff,
+    0x444455,
+    2
+  )
 );
-
-scene.add(ambient);
 
 const mainLight = new THREE.DirectionalLight(
   0xffffff,
   3
 );
 
-mainLight.position.set(3, 6, 5);
+mainLight.position.set(4, 7, 5);
+
 scene.add(mainLight);
 
 const fillLight = new THREE.DirectionalLight(
   0xffffff,
-  1
+  1.5
 );
 
-fillLight.position.set(-4, 3, -3);
+fillLight.position.set(-4, 3, -4);
+
 scene.add(fillLight);
 
+// =================================
 // FLOOR
+// =================================
 
 const floor = new THREE.Mesh(
   new THREE.CircleGeometry(5, 64),
@@ -242,21 +263,33 @@ const floor = new THREE.Mesh(
 );
 
 floor.rotation.x = -Math.PI / 2;
-floor.position.y = -0.03;
+floor.position.y = -0.02;
 
 scene.add(floor);
 
-// CHARACTER
+// =================================
+// CHARACTER VARIABLES
+// =================================
 
 let character = null;
 let mixer = null;
 let actions = [];
 let activeAction = null;
 
+let defaultCameraPosition = null;
+let defaultTarget = null;
+
+// =================================
+// LOAD GLB CHARACTER
+// =================================
+
 const loader = new GLTFLoader();
 
+status.textContent = "Downloading man.glb...";
+
 loader.load(
-  "./man.glb",
+
+  MODEL_URL,
 
   function(gltf) {
 
@@ -264,16 +297,18 @@ loader.load(
 
     scene.add(character);
 
-    // CENTER AND FIT CHARACTER
+    // Calculate model dimensions
 
-    const box = new THREE.Box3().setFromObject(character);
+    const box = new THREE.Box3()
+      .setFromObject(character);
 
-    const size = box.getSize(new THREE.Vector3());
-    const center = box.getCenter(new THREE.Vector3());
+    const size = box.getSize(
+      new THREE.Vector3()
+    );
 
-    character.position.x -= center.x;
-    character.position.z -= center.z;
-    character.position.y -= box.min.y;
+    const center = box.getCenter(
+      new THREE.Vector3()
+    );
 
     const maxDimension = Math.max(
       size.x,
@@ -281,23 +316,45 @@ loader.load(
       size.z
     );
 
-    const fitDistance = maxDimension * 2.2;
+    if (!Number.isFinite(maxDimension) ||
+        maxDimension <= 0) {
+
+      status.textContent = "Invalid character dimensions.";
+      return;
+
+    }
+
+    // Center character
+
+    character.position.x -= center.x;
+    character.position.z -= center.z;
+    character.position.y -= box.min.y;
+
+    // Camera fitting
+
+    const distance = maxDimension * 2.5;
 
     camera.position.set(
       0,
-      maxDimension * 0.8,
-      fitDistance
+      maxDimension * 0.75,
+      distance
     );
 
     controls.target.set(
       0,
-      size.y * 0.5,
+      maxDimension * 0.48,
       0
     );
 
     controls.update();
 
-    // ANIMATIONS
+    defaultCameraPosition = camera.position.clone();
+
+    defaultTarget = controls.target.clone();
+
+    // =================================
+    // LOAD ANIMATIONS
+    // =================================
 
     if (gltf.animations.length > 0) {
 
@@ -313,15 +370,24 @@ loader.load(
 
       playAnimation(0);
 
+      status.textContent =
+        "CHARACTER READY • " +
+        gltf.animations.length +
+        " ANIMATIONS FOUND";
+
     } else {
 
       document.getElementById("animations").innerHTML =
-        "<button disabled>No animation clips in GLB</button>";
+        "<button disabled>No animations in this model</button>";
+
+      status.textContent =
+        "CHARACTER READY • NO ANIMATIONS FOUND";
 
     }
 
-    document.getElementById("status").textContent =
-      "YOUR CHARACTER IS READY";
+    console.log("Character loaded:", gltf);
+
+    console.log("Animation clips:", gltf.animations);
 
   },
 
@@ -329,12 +395,12 @@ loader.load(
 
     if (xhr.total > 0) {
 
-      const percent = Math.round(
+      const progress = Math.round(
         xhr.loaded / xhr.total * 100
       );
 
-      document.getElementById("status").textContent =
-        "Loading character " + percent + "%";
+      status.textContent =
+        "Loading character: " + progress + "%";
 
     }
 
@@ -342,20 +408,23 @@ loader.load(
 
   function(error) {
 
-    console.error(error);
+    console.error("GLB loading error:", error);
 
-    document.getElementById("status").textContent =
-      "ERROR: Could not load man.glb. Check file location.";
+    status.textContent =
+      "ERROR: Model unavailable. Check GitHub Pages and GLB URL.";
 
   }
 
 );
 
-// CREATE ANIMATION BUTTONS
+// =================================
+// ANIMATION BUTTONS
+// =================================
 
 function createAnimationButtons(clips) {
 
-  const container = document.getElementById("animations");
+  const container =
+    document.getElementById("animations");
 
   container.innerHTML = "";
 
@@ -363,9 +432,14 @@ function createAnimationButtons(clips) {
 
     const button = document.createElement("button");
 
-    button.textContent = clip.name || "Animation " + (index + 1);
+    button.textContent =
+      clip.name || "Animation " + (index + 1);
 
-    button.onclick = () => playAnimation(index);
+    button.onclick = function() {
+
+      playAnimation(index);
+
+    };
 
     button.id = "animation-" + index;
 
@@ -375,9 +449,11 @@ function createAnimationButtons(clips) {
 
 }
 
+// =================================
 // PLAY ANIMATION
+// =================================
 
-window.playAnimation = function(index) {
+function playAnimation(index) {
 
   if (!actions[index]) return;
 
@@ -400,32 +476,53 @@ window.playAnimation = function(index) {
 
   activeAction = nextAction;
 
-  document.querySelectorAll("#animations button")
-    .forEach(button => button.classList.remove("active"));
+  document.querySelectorAll(
+    "#animations button"
+  ).forEach(button => {
+
+    button.classList.remove("active");
+
+  });
 
   const selected = document.getElementById(
     "animation-" + index
   );
 
-  if (selected) selected.classList.add("active");
+  if (selected) {
 
-};
+    selected.classList.add("active");
 
+  }
+
+}
+
+// =================================
 // ROTATION
+// =================================
 
 window.rotateLeft = function() {
 
-  if (character) character.rotation.y += 0.4;
+  if (character) {
+
+    character.rotation.y += 0.4;
+
+  }
 
 };
 
 window.rotateRight = function() {
 
-  if (character) character.rotation.y -= 0.4;
+  if (character) {
+
+    character.rotation.y -= 0.4;
+
+  }
 
 };
 
+// =================================
 // ZOOM
+// =================================
 
 window.zoomIn = function() {
 
@@ -443,26 +540,27 @@ window.zoomOut = function() {
 
 };
 
-// RESET
+// =================================
+// RESET CAMERA
+// =================================
 
 window.resetCamera = function() {
 
-  if (!character) return;
+  if (!character || !defaultCameraPosition) return;
 
   character.rotation.set(0, 0, 0);
 
-  const box = new THREE.Box3().setFromObject(character);
-  const size = box.getSize(new THREE.Vector3());
+  camera.position.copy(defaultCameraPosition);
 
-  camera.position.set(0, size.y * 0.8, size.y * 2.2);
-
-  controls.target.set(0, size.y * 0.5, 0);
+  controls.target.copy(defaultTarget);
 
   controls.update();
 
 };
 
+// =================================
 // ANIMATION LOOP
+// =================================
 
 const clock = new THREE.Clock();
 
@@ -470,9 +568,16 @@ function animate() {
 
   requestAnimationFrame(animate);
 
-  const delta = Math.min(clock.getDelta(), 0.05);
+  const delta = Math.min(
+    clock.getDelta(),
+    0.05
+  );
 
-  if (mixer) mixer.update(delta);
+  if (mixer) {
+
+    mixer.update(delta);
+
+  }
 
   controls.update();
 
@@ -482,7 +587,9 @@ function animate() {
 
 animate();
 
-// RESPONSIVE
+// =================================
+// RESPONSIVE SCREEN
+// =================================
 
 const resizeObserver = new ResizeObserver(() => {
 
@@ -492,6 +599,7 @@ const resizeObserver = new ResizeObserver(() => {
   if (!width || !height) return;
 
   camera.aspect = width / height;
+
   camera.updateProjectionMatrix();
 
   renderer.setSize(width, height);
